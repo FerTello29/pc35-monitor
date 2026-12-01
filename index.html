@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="es" data-bs-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>PC35 Monitor · Tablero en tiempo real</title>
+  <meta name="description" content="Monitor público con métricas por REST y eventos en vivo por WebSocket (API Gateway). Solo datos ficticios.">
+  <meta name="author" content="Fernando Rosales Tello · 23200171 · TecNM Campus Pachuca">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0a0f1f">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.amazonaws.com wss://*.amazonaws.com; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/vendor/bootstrap.min.css">
+  <link rel="stylesheet" href="assets/vendor/bootstrap-icons.min.css">
+  <link rel="stylesheet" href="css/styles.css">
+  <script src="js/theme-init.js"></script>
+</head>
+<body>
+  <a class="visually-hidden-focusable skip-link" href="#kpis">Saltar al contenido</a>
+  <div class="demo-banner" role="note">
+    <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+    <strong>Monitor público · MODO DEMO</strong>
+    <span class="banner-long">· Solo contenido ficticio. No hay autenticación: cualquiera con el enlace ve estos datos.</span>
+    <span class="banner-short">· solo datos ficticios</span>
+  </div>
+
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="PC35 Monitor, inicio">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#6366f1"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#g)"/><path d="M6 17h5l3-7 4 12 3-8 2 3h3" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span class="brand-text">PC35 <b>Monitor</b></span>
+    </a>
+    <div class="topbar-spacer"></div>
+    <div class="d-flex align-items-center gap-2">
+      <span id="ws-pill" class="ws-pill" data-state="connecting" role="status" aria-live="polite" title="Estado de la conexión WebSocket">
+        <span class="dot"></span><span id="ws-text">Conectando…</span>
+      </span>
+      <button id="ws-retry" class="btn btn-sm btn-outline-light d-none" type="button"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> Reconectar</button>
+      <button id="theme-toggle" class="btn btn-icon" type="button" aria-label="Cambiar tema claro/oscuro"><i class="bi bi-sun" aria-hidden="true"></i></button>
+      <button class="btn btn-icon" type="button" data-bs-toggle="modal" data-bs-target="#about-modal" aria-label="Acerca de esta práctica"><i class="bi bi-info-circle" aria-hidden="true"></i></button>
+    </div>
+  </header>
+
+  <main class="container-xxl page">
+    <div id="config-alert" class="alert alert-danger d-none" role="alert"></div>
+
+    <section id="kpis" class="kpis" aria-label="Indicadores">
+      <article class="kpi" data-k="total_conversaciones"><div class="kpi-icon"><i class="bi bi-chat-square-text" aria-hidden="true"></i></div><div><div class="kpi-label">Conversaciones</div><div class="kpi-value" data-v>—</div><div class="kpi-sub" data-sub>total en RDS</div></div></article>
+      <article class="kpi" data-k="total_mensajes"><div class="kpi-icon"><i class="bi bi-chat-dots" aria-hidden="true"></i></div><div><div class="kpi-label">Mensajes</div><div class="kpi-value" data-v>—</div><div class="kpi-sub" data-sub>preguntas + respuestas</div></div></article>
+      <article class="kpi" data-k="total_temas"><div class="kpi-icon"><i class="bi bi-tags" aria-hidden="true"></i></div><div><div class="kpi-label">Temas</div><div class="kpi-value" data-v>—</div><div class="kpi-sub" data-sub>catálogo estandarizado</div></div></article>
+      <article class="kpi" data-k="actividad_24h"><div class="kpi-icon"><i class="bi bi-activity" aria-hidden="true"></i></div><div><div class="kpi-label">Actividad 24 h</div><div class="kpi-value" data-v>—</div><div class="kpi-sub" data-sub>eventos registrados</div></div></article>
+    </section>
+
+    <div class="grid-main">
+      <section class="panel" aria-labelledby="t-topics">
+        <header class="panel-head"><h2 id="t-topics">Conversaciones por tema</h2><span class="hint">incluye temas con 0</span></header>
+        <div id="chart-topics" class="bars" aria-live="polite"></div>
+      </section>
+      <section class="panel" aria-labelledby="t-daily">
+        <header class="panel-head"><h2 id="t-daily">Mensajes por día</h2><span class="hint">agrupado por día UTC · tabla y eventos en hora local</span></header>
+        <div id="chart-daily" class="columns" aria-live="polite"></div>
+      </section>
+      <section class="panel panel-feed" aria-labelledby="t-feed">
+        <header class="panel-head">
+          <h2 id="t-feed">En vivo <span id="feed-count" class="badge rounded-pill text-bg-secondary">0</span></h2>
+          <div class="btn-group btn-group-sm"><button id="feed-pause" class="btn btn-outline-secondary" type="button" aria-pressed="false" title="Pausar"><i class="bi bi-pause-fill" aria-hidden="true"></i></button><button id="feed-clear" class="btn btn-outline-secondary" type="button" title="Limpiar"><i class="bi bi-trash3" aria-hidden="true"></i></button></div>
+        </header>
+        <ul id="feed" class="feed" aria-live="polite" aria-label="Eventos recientes"></ul>
+        <div id="feed-empty" class="feed-empty">Esperando eventos… Envía una pregunta desde el Chat.</div>
+      </section>
+    </div>
+
+    <section class="panel" aria-labelledby="t-table">
+      <header class="panel-head flex-wrap gap-2">
+        <h2 id="t-table">Conversaciones</h2>
+        <form id="filters" class="filters" novalidate>
+          <label class="visually-hidden" for="f-tema">Tema</label>
+          <select id="f-tema" class="form-select form-select-sm"><option value="">Todos los temas</option></select>
+          <label class="visually-hidden" for="f-desde">Desde</label>
+          <input id="f-desde" class="form-control form-control-sm" type="date" aria-label="Desde (fecha local)">
+          <label class="visually-hidden" for="f-hasta">Hasta</label>
+          <input id="f-hasta" class="form-control form-control-sm" type="date" aria-label="Hasta (fecha local)">
+          <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-funnel" aria-hidden="true"></i> Filtrar</button>
+          <button id="f-clear" class="btn btn-sm btn-ghost" type="button">Limpiar</button>
+        </form>
+      </header>
+      <div class="table-responsive">
+        <table class="table align-middle mb-0">
+          <thead><tr><th scope="col">Título</th><th scope="col">Tema</th><th scope="col" class="text-end">Mensajes</th><th scope="col">Creada</th><th scope="col">Actualizada</th><th scope="col"><span class="visually-hidden">Acciones</span></th></tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+      <footer class="table-foot">
+        <span id="page-info" class="hint"></span>
+        <div class="d-flex align-items-center gap-2">
+          <label class="hint" for="page-size">Filas</label>
+          <select id="page-size" class="form-select form-select-sm w-auto"><option>5</option><option selected>10</option><option>25</option><option>50</option></select>
+          <div class="btn-group btn-group-sm"><button id="prev" class="btn btn-outline-secondary" type="button" aria-label="Página anterior"><i class="bi bi-chevron-left" aria-hidden="true"></i></button><button id="next" class="btn btn-outline-secondary" type="button" aria-label="Página siguiente"><i class="bi bi-chevron-right" aria-hidden="true"></i></button></div>
+        </div>
+      </footer>
+    </section>
+
+    <footer class="credit">
+      <span id="updated" class="hint"></span>
+      <span>Práctica 3.5 · Desarrollado por <strong>Fernando Rosales Tello</strong> · No. control 23200171 · ITICS 8.º sem. · TecNM Campus Pachuca</span>
+    </footer>
+  </main>
+
+  <div class="modal fade" id="detail-modal" tabindex="-1" aria-labelledby="detail-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+      <div class="modal-content">
+        <div class="modal-header"><div><h2 id="detail-title" class="modal-title h5">Conversación</h2><div id="detail-sub" class="hint"></div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+        <div id="detail-body" class="modal-body"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal fade" id="about-modal" tabindex="-1" aria-labelledby="about-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
+      <div class="modal-header"><h2 id="about-title" class="modal-title h5">Acerca de esta práctica</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+      <div class="modal-body">
+        <div class="dev-card"><div class="dev-avatar" aria-hidden="true">FR</div><div>
+          <div class="dev-name">Fernando Rosales Tello</div>
+          <div class="hint">Desarrollador · No. de control <strong>23200171</strong></div>
+          <div class="hint">Ingeniería en Tecnologías de la Información y Comunicaciones (ITICS) · 8.º semestre</div>
+          <div class="hint">Tecnológico Nacional de México, Campus Pachuca · Pachuca, Hidalgo, México</div></div></div>
+        <h3 class="h6 mt-4">Cómo funciona este tablero</h3>
+        <ul class="small">
+          <li><strong>REST:</strong> <code>GET /monitor/stats</code>, <code>/monitor/topics</code>, <code>/monitor/conversations</code> y <code>/monitor/conversations/{id}/messages</code> (HTTP API → Lambda → procedimientos almacenados).</li>
+          <li><strong>WebSocket:</strong> API Gateway entrega eventos de metadatos (<code>conversation.created</code>, <code>message.created</code>, <code>message.completed</code>) sin autenticación. Lambda <code>pc35-ws</code> registra solo el <code>connection_id</code>.</li>
+          <li><strong>Resincronización:</strong> los eventos perdidos durante una desconexión no se reenvían; al reconectar el tablero vuelve a consultar por REST.</li>
+          <li>Todo el contenido se inserta como texto (<code>textContent</code>): nunca HTML externo.</li>
+        </ul>
+        <div class="alert alert-warning small mb-0"><strong>Solo demostración.</strong> Un WebSocket público no sirve para información privada.</div>
+      </div>
+    </div></div>
+  </div>
+
+  <div id="toasts" class="toast-container position-fixed bottom-0 end-0 p-3" aria-live="assertive"></div>
+  <script src="assets/vendor/bootstrap.bundle.min.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
